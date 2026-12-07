@@ -68,14 +68,19 @@ Dự án dùng dạng `upl.exe test01.upl` dành cho C/C++ trong đề bài.
 Trên Ubuntu/WSL, `upl.exe` gọi compiler Linux được tạo bởi `make`.
 Dạng `java -jar upl.jar test01.upl` dành cho compiler viết bằng Java.
 
-### Biên dịch tệp nguồn
+### Build compiler
 
-Từ thư mục gốc của dự án, thêm repo vào `PATH` của phiên terminal hiện tại
-để gọi `upl.exe`, rồi biên dịch trực tiếp tệp nguồn trong bộ kiểm thử.
+Chạy từ thư mục gốc của dự án. Dòng `export` cho phép gọi `upl.exe`
+trong phiên terminal hiện tại.
 
 ```bash
 make
 export PATH="$PWD:$PATH"
+```
+
+### Biên dịch tệp nguồn
+
+```bash
 upl.exe tests/phase2/semantic/valid/test01_types_semantic.upl
 ```
 
@@ -86,11 +91,10 @@ Chúng có cùng tên gốc `test01_types_semantic` và mang đuôi `.tac`, `.j`
 
 ### Chạy chương trình đã biên dịch
 
-Sao chép tệp `.class` đã sinh vào `build/` rồi chạy lớp từ thư mục đó.
+Chạy lớp trực tiếp từ thư mục chứa tệp `.class` đã sinh.
 
 ```bash
-cp tests/phase2/semantic/valid/test01_types_semantic.class build/
-java -cp build test01_types_semantic
+java -cp tests/phase2/semantic/valid test01_types_semantic
 ```
 
 Lệnh này chạy lớp JVM vừa sinh và in `true`. Đối số sau `-cp` là thư mục
@@ -310,14 +314,16 @@ tên gốc với mã nguồn. Kết quả cuối in số ca đạt và số ca l
 
 ## 11. Biên dịch và chạy trên JVM
 
-Chạy một ca JVM từ bộ kiểm thử:
+Sau khi build compiler và thiết lập `PATH` theo mục 3, biên dịch ca JVM sau.
 
 ```bash
-make
-export PATH="$PWD:$PATH"
 upl.exe tests/phase2/jvm/test01_control_flow_jvm.upl
-cp tests/phase2/jvm/test01_control_flow_jvm.class build/
-java -Xverify:all -cp build test01_control_flow_jvm
+```
+
+Chạy lớp từ thư mục chứa tệp đầu ra.
+
+```bash
+java -Xverify:all -cp tests/phase2/jvm test01_control_flow_jvm
 ```
 
 Chương trình in hai dòng `26` và `true`.
