@@ -63,28 +63,31 @@ sudo apt install gcc make flex bison default-jre-headless jasmin-sable python3
 ## 3. Biên dịch và chạy chương trình UPL
 
 Compiler của dự án viết bằng **C**. Sau khi chạy `make`, tệp thực thi
-`./build/upl` nhận một tệp nguồn theo cú pháp `<compiler> <input_file>`.
-Dự án dùng dạng `./build/upl test01.upl` dành cho C/C++ trong đề bài.
+`./upl.exe` nhận một tệp nguồn theo cú pháp `<compiler> <input_file>`.
+Dự án dùng dạng `./upl.exe test01.upl` dành cho C/C++ trong đề bài.
+Trên Ubuntu/WSL, `./upl.exe` gọi compiler Linux được tạo bởi `make`.
 Dạng `java -jar upl.jar test01.upl` dành cho compiler viết bằng Java.
 
 ### Biên dịch tệp nguồn
 
-Ví dụ sau chạy từ thư mục gốc của dự án. Sao chép ca semantic vào
-`build/` để các tệp đầu ra nằm cùng bản sao.
+Từ thư mục gốc của dự án, biên dịch trực tiếp tệp nguồn trong bộ kiểm thử.
 
 ```bash
 make
-cp tests/phase2/semantic/valid/test01_types_semantic.upl build/
-./build/upl build/test01_types_semantic.upl
+./upl.exe tests/phase2/semantic/valid/test01_types_semantic.upl
 ```
 
-Khi biên dịch thành công, compiler tạo bốn tệp cạnh nguồn trong `build/`.
+Khi biên dịch thành công, compiler tạo bốn tệp cạnh nguồn trong
+`tests/phase2/semantic/valid/`.
 Chúng có cùng tên gốc `test01_types_semantic` và mang đuôi `.tac`, `.j`,
 `.class` và `.log`.
 
 ### Chạy chương trình đã biên dịch
 
+Sao chép tệp `.class` đã sinh vào `build/` rồi chạy lớp từ thư mục đó.
+
 ```bash
+cp tests/phase2/semantic/valid/test01_types_semantic.class build/
 java -cp build test01_types_semantic
 ```
 
@@ -97,22 +100,22 @@ Jasmin chấp nhận.
 ### Xem đầu ra và các tùy chọn
 
 ```bash
-cat build/test01_types_semantic.tac
-cat build/test01_types_semantic.log
+cat tests/phase2/semantic/valid/test01_types_semantic.tac
+cat tests/phase2/semantic/valid/test01_types_semantic.log
 ```
 
 Dùng `make test` để chạy bộ kiểm thử và `make clean` để xóa thư mục `build/`.
 
 | Cách chạy | Tác dụng |
 | --- | --- |
-| `build/upl file.upl` | Biên dịch đầy đủ và ghi đầu ra cạnh nguồn |
-| `build/upl --tac file.upl` | Biên dịch đầy đủ rồi in nội dung tệp `.tac` |
-| `build/upl --bytecode file.upl` hoặc `build/upl -bytecode file.upl` | Biên dịch đầy đủ rồi hiển thị bytecode trong tệp `.class` |
-| `build/upl --quiet file.upl` | Biên dịch đầy đủ và tắt thông báo thành công |
-| `build/upl --parse file.upl` | Kiểm tra từ vựng, cú pháp và in AST |
-| `build/upl --parse --quiet file.upl` | Kiểm tra từ vựng, cú pháp và in trạng thái |
-| `build/upl --tokens file.upl` | In dòng, cột, tên và lexeme của từng token |
-| `build/upl --compile <thư-mục-mới> file.upl` | Chế độ cũ, sinh `UplProgram.{tac,j,class}` trong thư mục chỉ định và ghi log cạnh nguồn |
+| `./upl.exe file.upl` | Biên dịch đầy đủ và ghi đầu ra cạnh nguồn |
+| `./upl.exe --tac file.upl` | Biên dịch đầy đủ rồi in nội dung tệp `.tac` |
+| `./upl.exe --bytecode file.upl` hoặc `./upl.exe -bytecode file.upl` | Biên dịch đầy đủ rồi hiển thị bytecode trong tệp `.class` |
+| `./upl.exe --quiet file.upl` | Biên dịch đầy đủ và tắt thông báo thành công |
+| `./upl.exe --parse file.upl` | Kiểm tra từ vựng, cú pháp và in AST |
+| `./upl.exe --parse --quiet file.upl` | Kiểm tra từ vựng, cú pháp và in trạng thái |
+| `./upl.exe --tokens file.upl` | In dòng, cột, tên và lexeme của từng token |
+| `./upl.exe --compile <thư-mục-mới> file.upl` | Chế độ cũ, sinh `UplProgram.{tac,j,class}` trong thư mục chỉ định và ghi log cạnh nguồn |
 
 Hai cờ hiển thị vẫn tạo đủ bốn tệp đầu ra theo tên nguồn. Chế độ bytecode dùng
 `javap -c` nếu công cụ của JDK có trong `PATH`. Khi chỉ cài JRE, compiler in các byte
@@ -222,7 +225,7 @@ Lexer báo lỗi rồi đọc tiếp.
 
 Nhờ vậy một lần chạy báo được nhiều lỗi. Nếu có lỗi thì **không in AST**.
 
-Ví dụ: chạy `build/upl --parse tests/phase1/parser/errors/14_identifier_errors_parser.upl` (các định danh `1abc`,
+Ví dụ: chạy `./upl.exe --parse tests/phase1/parser/errors/14_identifier_errors_parser.upl` (các định danh `1abc`,
 `a1b`, `ab1cc` đều sai dạng) cho kết quả thực tế:
 
 ```
@@ -250,7 +253,7 @@ begin
 end
 ```
 
-`build/upl --parse file.upl` in cây:
+`./upl.exe --parse file.upl` in cây:
 
 ```
 Program @1:1
@@ -309,8 +312,8 @@ Chạy một ca JVM từ bộ kiểm thử:
 
 ```bash
 make
-cp tests/phase2/jvm/test01_control_flow_jvm.upl build/
-build/upl build/test01_control_flow_jvm.upl
+./upl.exe tests/phase2/jvm/test01_control_flow_jvm.upl
+cp tests/phase2/jvm/test01_control_flow_jvm.class build/
 java -Xverify:all -cp build test01_control_flow_jvm
 ```
 

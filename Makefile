@@ -9,7 +9,10 @@ SRCS = src/main.c src/compile.c src/compile_log.c src/common/error.c src/common/
 OBJS = $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS)) \
        $(BUILD)/parser.tab.o $(BUILD)/lex.yy.o
 
-all: $(TARGET)
+all: upl.exe
+
+upl.exe: $(TARGET)
+	ln -sfn "$(TARGET)" "$@"
 
 -include $(OBJS:.o=.d)
 
@@ -36,6 +39,7 @@ $(BUILD)/%.o: src/%.c | $(BUILD)/parser.tab.h
 
 clean:
 	rm -rf $(BUILD)
+	rm -f upl.exe
 
 test: all
 	@bash tests/run_tests.sh
