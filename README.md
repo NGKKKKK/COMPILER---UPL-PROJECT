@@ -338,10 +338,3 @@ quả dùng `null`, còn kết quả hợp lệ nhưng rỗng dùng `[]`. Lỗi 
 vẫn giữ bảng ký hiệu thu được. Khi Jasmin lắp ráp thất bại, tệp TAC và mã
 Jasmin đã sinh thành công vẫn được ghi ra. Mỗi tệp đầu ra đã sinh sẽ thay thế
 tệp cùng tên từ lần biên dịch trước.
-
-Báo cáo dùng cùng bộ phông với báo cáo BTL01. Biên dịch bằng XeLaTeX với các
-phông TeX Gyre Pagella, TeX Gyre Heros và Latin Modern Mono:
-
-```bash
-xelatex -output-directory=build docs/main_part_2.tex
-```
