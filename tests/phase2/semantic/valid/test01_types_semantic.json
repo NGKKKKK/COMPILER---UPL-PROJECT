@@ -1,0 +1,20 @@
+{
+  "source": "test01_types_semantic.upl",
+  "status": "success",
+  "errors": [],
+  "symbols": [
+    {"id": "v1", "name": "count", "type": "int", "scope": "S0", "line": 2},
+    {"id": "v2", "name": "ready", "type": "bool", "scope": "S0", "line": 3}
+  ],
+  "tac": [
+    ["ASSIGN", 0, null, "v1"],
+    ["ASSIGN", false, null, "v2"],
+    ["MUL", 3, 4, "t1"],
+    ["ADD", 2, "t1", "t2"],
+    ["ASSIGN", "t2", null, "v1"],
+    ["GE", "v1", 14, "t3"],
+    ["EQ", "t3", true, "t4"],
+    ["ASSIGN", "t4", null, "v2"],
+    ["PRINT", "v2", null, null]
+  ]
+}

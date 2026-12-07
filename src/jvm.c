@@ -1,16 +1,16 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
+#include <ctype.h>
 #include <fcntl.h>
+#include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "jvm.h"
+#include "compile.h"
 
-static const char tac_name[] = "UplProgram.tac";
-static const char jasmin_name[] = "UplProgram.j";
-static const char class_name[] = "UplProgram.class";
+extern char **environ;
 
 static int slot(const TacProgram *program, TacOperand operand) {
     /* Slot 0 là tham số String[] của main. */
@@ -101,13 +101,23 @@ static int write_quad(FILE *out, const TacProgram *program, const Quad *q, int i
     abort();
 }
 
-static int write_jasmin(FILE *out, const TacProgram *program) {
+int jvm_write_jasmin(FILE *out, const TacProgram *program, const char *class_name) {
+    for (const unsigned char *c = (const unsigned char *)class_name; *c; c++) {
+        if (!isalpha(*c) && *c != '_' && *c != '$' &&
+            !(c != (const unsigned char *)class_name && isdigit(*c))) {
+            error_report(ERROR_JVM, 0, 0,
+                         "Source basename must match [A-Za-z_$][A-Za-z0-9_$]* for JVM code generation");
+            return -1;
+        }
+    }
+
     if (program->variable_count > 65534 - program->temporary_count) {
-        fprintf(stderr, "code generation error: JVM local variable limit exceeded\n");
+        error_report(ERROR_JVM, 0, 0, "JVM local variable limit exceeded");
         return -1;
     }
-    fputs(".class public UplProgram\n"
-          ".super java/lang/Object\n\n"
+
+    fprintf(out, ".class public %s\n", class_name);
+    fputs(".super java/lang/Object\n\n"
           ".method public static main([Ljava/lang/String;)V\n"
           "  .limit stack 2\n", out);
     fprintf(out, "  .limit locals %d\n", 1 + program->variable_count + program->temporary_count);
@@ -115,7 +125,7 @@ static int write_jasmin(FILE *out, const TacProgram *program) {
     for (int i = 0; i < program->count; i++) {
         code_bytes += write_quad(out, program, &program->quads[i], i);
         if (code_bytes > 65535) {
-            fprintf(stderr, "code generation error: JVM main method exceeds 65535 bytes\n");
+            error_report(ERROR_JVM, 0, 0, "JVM main method exceeds 65535 bytes");
             return -1;
         }
     }
@@ -124,59 +134,38 @@ static int write_jasmin(FILE *out, const TacProgram *program) {
     return 0;
 }
 
-static FILE *open_output(int dir, const char *name) {
-    int fd = openat(dir, name, O_WRONLY | O_CREAT | O_EXCL, 0666);
-    if (fd >= 0) {
-        FILE *out = fdopen(fd, "w");
-        if (out) return out;
-        perror(name);
-        close(fd);
-    } else {
-        perror(name);
-    }
-    return NULL;
-}
-
-static int close_output(FILE *out, const char *name) {
-    int write_failed = ferror(out);
-    if (fclose(out) != 0) {
-        perror(name);
-        return -1;
-    }
-    if (write_failed) {
-        fprintf(stderr, "%s: write failed\n", name);
+static int wait_for_child(pid_t child, int *status, ErrorCode code) {
+    pid_t result;
+    do {
+        result = waitpid(child, status, 0);
+    } while (result < 0 && errno == EINTR);
+    if (result < 0) {
+        error_report_io(code, "waitpid", errno);
         return -1;
     }
     return 0;
 }
 
-static int assemble(int dir) {
+int jvm_assemble(const char *directory, const char *assembly, const char *bytecode) {
     pid_t child = fork();
     if (child < 0) {
-        perror("fork");
+        error_report_io(ERROR_JVM, "fork", errno);
         return -1;
     }
     if (child == 0) {
-        if (fchdir(dir) == 0)
-            execlp("jasmin", "jasmin", jasmin_name, (char *)NULL);
+        execlp("jasmin", "jasmin", "-d", directory, assembly, (char *)NULL);
         perror("jasmin");
         _exit(127);
     }
+
     int status;
-    pid_t result;
-    do {
-        result = waitpid(child, &status, 0);
-    } while (result < 0 && errno == EINTR);
-    if (result < 0) {
-        perror("waitpid");
-        return -1;
-    }
+    if (wait_for_child(child, &status, ERROR_JVM) != 0) return -1;
 
     /* Một số phiên bản Jasmin trả 0 ngay cả khi assembly lỗi. */
     if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
         static const unsigned char magic[] = {0xca, 0xfe, 0xba, 0xbe};
         unsigned char header[sizeof magic];
-        int fd = openat(dir, class_name, O_RDONLY);
+        int fd = open(bytecode, O_RDONLY);
         if (fd >= 0) {
             ssize_t count = read(fd, header, sizeof header);
             close(fd);
@@ -184,39 +173,58 @@ static int assemble(int dir) {
                 return 0;
         }
     }
-    fprintf(stderr, "code generation error: Jasmin did not generate %s\n", class_name);
+    const char *message = "Jasmin did not generate the expected class file";
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
+        message = "Could not execute Jasmin; check that it is available in PATH";
+    error_report(ERROR_JVM, 0, 0, message);
     return -1;
 }
 
-int jvm_compile(const TacProgram *program, const SymbolTable *symbols, const char *directory) {
-    if (mkdir(directory, 0777) != 0) {
-        perror(directory);
+static int show_class_hex(const char *path) {
+    FILE *in = fopen(path, "rb");
+    if (!in) {
+        error_report_io(ERROR_OTH, path, errno);
         return -1;
     }
-    int dir = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (dir < 0) {
-        perror(directory);
-        rmdir(directory);
+    unsigned char bytes[16];
+    size_t count, offset = 0;
+    do {
+        count = fread(bytes, 1, sizeof bytes, in);
+        if (count == 0) break;
+        printf("%08zx:", offset);
+        for (size_t i = 0; i < count; i++) printf(" %02x", (unsigned)bytes[i]);
+        putchar('\n');
+        offset += count;
+    } while (!ferror(stdout));
+
+    int status = 0;
+    if (ferror(in)) {
+        error_report_io(ERROR_OTH, path, errno);
+        status = -1;
+    } else if (ferror(stdout)) {
+        error_report_io(ERROR_OTH, "stdout", errno);
+        status = -1;
+    }
+    fclose(in);
+    return status;
+}
+
+int jvm_show_bytecode(const char *path) {
+    char *argument = path_suffix(*path == '/' ? "" : "./", path);
+    if (!argument) return -1;
+    char *argv[] = {"javap", "-c", argument, NULL};
+    pid_t child;
+    int result = posix_spawnp(&child, "javap", NULL, NULL, argv, environ);
+    free(argument);
+    if (result == ENOENT) return show_class_hex(path);
+    if (result != 0) {
+        error_report_io(ERROR_OTH, "javap", result);
         return -1;
     }
-    FILE *out = open_output(dir, tac_name);
-    if (!out) goto failed;
-    tac_write(out, program, symbols);
-    if (close_output(out, tac_name) != 0) goto failed;
-    out = open_output(dir, jasmin_name);
-    if (!out) goto failed;
-    int written = write_jasmin(out, program);
-    if (close_output(out, jasmin_name) != 0) goto failed;
-    if (written != 0 || assemble(dir) != 0) goto failed;
 
-    close(dir);
-    return 0;
-
-failed:
-    unlinkat(dir, class_name, 0);
-    unlinkat(dir, jasmin_name, 0);
-    unlinkat(dir, tac_name, 0);
-    close(dir);
-    rmdir(directory);
+    int status;
+    if (wait_for_child(child, &status, ERROR_OTH) != 0) return -1;
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return 0;
+    error_report(ERROR_OTH, 0, 0, "javap could not display the class file");
     return -1;
 }

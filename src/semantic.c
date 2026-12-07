@@ -22,7 +22,7 @@ static const char *type_name(ExprType type) {
 }
 
 static void report(Location loc, const char *message) {
-    error_report("semantic error", loc.line, loc.col, message);
+    error_report(ERROR_SEM, loc.line, loc.col, message);
 }
 
 static int lookup_local(const SymbolTable *table, const Scope *scope, const char *name) {

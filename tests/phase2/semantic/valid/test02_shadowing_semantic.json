@@ -1,0 +1,19 @@
+{
+  "source": "test02_shadowing_semantic.upl",
+  "status": "success",
+  "errors": [],
+  "symbols": [
+    {"id": "v1", "name": "value", "type": "int", "scope": "S0", "line": 2},
+    {"id": "v2", "name": "value", "type": "int", "scope": "S1", "line": 4},
+    {"id": "v3", "name": "value", "type": "bool", "scope": "S2", "line": 8}
+  ],
+  "tac": [
+    ["ASSIGN", 7, null, "v1"],
+    ["ADD", "v1", 1, "t1"],
+    ["ASSIGN", "t1", null, "v2"],
+    ["PRINT", "v2", null, null],
+    ["ASSIGN", false, null, "v3"],
+    ["PRINT", "v3", null, null],
+    ["PRINT", "v1", null, null]
+  ]
+}

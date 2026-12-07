@@ -1,0 +1,12 @@
+begin
+  int value = 7;
+  {
+    int value = value + 1;
+    print(value);
+  }
+  {
+    bool value = false;
+    print(value);
+  }
+  print(value);
+end

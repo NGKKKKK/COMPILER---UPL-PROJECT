@@ -1,131 +1,201 @@
 #!/usr/bin/env bash
-# Chạy: make test   (hoặc bash tests/run_tests.sh từ bất kỳ đâu)
-#
-# Mỗi thư mục test kiểm tra đúng một nhiệm vụ:
-#   lexical_ok/       LEXER  : chạy --tokens, không được có lỗi từ vựng
-#                              (nếu có file .tokens cạnh file .upl thì so dãy token)
-#   lexical_errors/   LEXER  : chạy --tokens, số lỗi từ vựng = "// EXPECT: N"
-#   valid/            PARSER : chương trình đúng, mã thoát 0
-#   syntax_errors/    PARSER : số lỗi (từ vựng + cú pháp) = "// EXPECT: N"
+# Chạy từ thư mục gốc dự án bằng make test.
 cd "$(dirname "$0")/.." || exit 2
 BIN=build/upl
-pass=0; fail=0
+pass=0
+fail=0
 
-# Kiểm tra bản build đã có và chạy được
 if [ ! -x "$BIN" ]; then
-    echo "Không tìm thấy $BIN (hoặc thiếu quyền thực thi). Hãy chạy: make" >&2
+    echo "Không tìm thấy $BIN. Hãy chạy make." >&2
     exit 2
 fi
 
-# Xóa ký tự CR (xuống dòng kiểu Windows) khỏi chuỗi đọc từ file test
 strip_cr() { tr -d '\r'; }
+ok()  { echo "PASS  $1"; pass=$((pass+1)); }
+bad() { echo "FAIL  $1 ($2)"; fail=$((fail+1)); }
 
-ok()   { echo "PASS  $1"; pass=$((pass+1)); }
-bad()  { echo "FAIL  $1 ($2)"; fail=$((fail+1)); }
+check_valid() {
+    local dir=$1 mode=$2 f got want expected
+    for f in "$dir"/*.upl; do
+        if ! got=$("$BIN" "$mode" "$f"); then
+            bad "$f" "mã thoát khác 0"
+            continue
+        fi
+        expected="${f%.upl}.tokens"
+        if [ -f "$expected" ]; then
+            got=$(awk '/^[0-9]+:/ {print $2}' <<< "$got")
+            want=$(strip_cr < "$expected")
+            if [ "$got" != "$want" ]; then
+                bad "$f" "dãy token khác mong đợi"
+                continue
+            fi
+        fi
+        ok "$f"
+    done
+}
 
-# run_dir <thư mục con> <mã thoát mong đợi> [cờ cho build/upl]
-run_dir() {
-    for f in tests/$1/*.upl; do
-        [ -e "$f" ] || continue
-        "$BIN" $3 "$f" >/dev/null 2>&1
+check_errors() {
+    local dir=$1 mode=$2 f want got code
+    for f in "$dir"/*.upl; do
+        want=$(sed -n '1s@^// EXPECT: \([0-9][0-9]*\).*@\1@p' "$f")
+        got=$("$BIN" "$mode" "$f" 2>/dev/null)
         code=$?
-        if [ "$code" -eq "$2" ]; then ok "$f"
-        else bad "$f" "exit $code, mong đợi $2"; fi
-        # Nếu có file .tokens: so sánh dãy tên token (lexer)
-        exp="${f%.upl}.tokens"
-        if [ -e "$exp" ]; then
-            got=$("$BIN" --tokens "$f" 2>/dev/null | grep -E '^[0-9]+:' | awk '{print $2}' | strip_cr)
-            want=$(strip_cr < "$exp")
-            if [ "$got" = "$want" ]; then ok "$exp"
-            else bad "$exp" "dãy token khác mong đợi"; fi
+        got=${got##*$'\n'}
+        if [ -n "$want" ] && [ "$code" -eq 1 ] && [ "$got" = "Found $want error(s)." ]; then
+            ok "$f ($want lỗi)"
+        else
+            bad "$f" "mong đợi mã thoát 1 và $want lỗi, nhận mã $code và '$got'"
         fi
     done
 }
 
-# check_errors <thư mục con> [cờ cho build/upl]
-# So số lỗi báo ra với dòng "EXPECT: N" trong file
-check_errors() {
-    for f in tests/$1/*.upl; do
-        [ -e "$f" ] || continue
-        want=$(grep -m1 -oE 'EXPECT: [0-9]+' "$f" | grep -oE '[0-9]+' | strip_cr)
-        [ -n "$want" ] || { echo "SKIP  $f (thiếu // EXPECT: N)"; continue; }
-        got=$("$BIN" $2 "$f" 2>&1 | grep -oE 'Found [0-9]+' | grep -oE '[0-9]+' | strip_cr)
-        got=${got:-0}
-        if [ "$got" -eq "$want" ]; then ok "$f ($got lỗi)"
-        else bad "$f" "báo $got lỗi, mong đợi $want"; fi
-    done
+check_log() {
+    python3 tests/phase2/check_log.py "$@"
 }
 
-# compile_and_run <chương trình> <stdout mong đợi>
-compile_and_run() {
-    local f=$1 want=$2 out="$tmp/$(basename "$1" .upl)"
-    if ! "$BIN" --compile "$out" "$f" >"$tmp/compile.log" 2>&1; then
-        cat "$tmp/compile.log" >&2
+check_semantic_valid() {
+    local f=$1 source="${1##*/}" base
+    base="$tmp/${source%.upl}"
+    cp "$f" "$base.upl" || exit 2
+    if ! "$BIN" "$base.upl" >"$tmp/compile.stdout"; then
         bad "$f" "không biên dịch được"
-    elif [ ! -f "$out/UplProgram.tac" ] || [ ! -s "$out/UplProgram.j" ] ||
-         [ ! -s "$out/UplProgram.class" ]; then
+    elif ! check_log "$base.log" "$source" success "" "${f%.upl}.json"; then
+        bad "$f" "bảng ký hiệu hoặc liên kết biến trong TAC khác mong đợi"
+    else
+        ok "$f"
+    fi
+}
+
+compile_and_run() {
+    local f=$1 want="${1%.upl}.out" expected=()
+    if [ -f "${1%.upl}.json" ]; then expected=("${1%.upl}.json"); fi
+    local source="${1##*/}" dir="$tmp/thư mục JVM" base
+    base="$dir/${source%.upl}"
+    mkdir -p "$dir" && cp "$f" "$dir/$source" || exit 2
+
+    if ! "$BIN" "$dir/$source" >"$tmp/compile.stdout"; then
+        bad "$f" "không biên dịch được"
+    elif [ ! -f "$base.tac" ] || [ ! -s "$base.j" ] || [ ! -s "$base.class" ]; then
         bad "$f" "thiếu TAC, Jasmin hoặc class"
-    elif ! timeout 10s java -Xverify:all -cp "$out" UplProgram >"$tmp/stdout"; then
+    elif ! timeout 10s java -Xverify:all -cp "$dir" "${source%.upl}" >"$tmp/stdout"; then
         bad "$f" "lớp JVM lỗi hoặc chạy quá 10 giây"
     elif ! diff -u "$want" "$tmp/stdout"; then
         bad "$f" "kết quả JVM khác mong đợi"
+    elif ! check_log "$base.log" "$source" success "" "${expected[@]}"; then
+        bad "$f" "log JSON khác mong đợi"
     else
-        ok "$f (JVM)"
+        ok "$f"
     fi
 }
 
-# compile_with_errors <chương trình> <loại lỗi> [diagnostics mong đợi]
+check_display() {
+    local flag=$1 source=test05_log_jvm.upl
+    local dir="$tmp/xem đầu ra $flag" base
+    base="$dir/${source%.upl}"
+    mkdir -p "$dir" && cp "tests/phase2/jvm/$source" "$dir/$source" || exit 2
+    if ! "$BIN" "$flag" "$dir/$source" >"$dir/preview"; then
+        bad "$flag" "không hiển thị được đầu ra"
+        return
+    fi
+    if [ "$flag" = --tac ]; then
+        cp "$base.tac" "$dir/expected"
+    elif command -v javap >/dev/null; then
+        javap -c "$base.class" >"$dir/expected"
+    else
+        python3 - "$base.class" >"$dir/expected" <<'PY'
+import sys
+from pathlib import Path
+
+bytecode = Path(sys.argv[1]).read_bytes()
+for offset in range(0, len(bytecode), 16):
+    print(f"{offset:08x}: {bytecode[offset:offset + 16].hex(' ')}")
+PY
+    fi
+    if [ -s "$base.tac" ] && [ -s "$base.j" ] && [ -s "$base.class" ] &&
+       check_log "$base.log" "$source" success "" "tests/phase2/jvm/${source%.upl}.json" &&
+       diff -u "$dir/expected" "$dir/preview"; then
+        ok "$flag (hiển thị và giữ đủ đầu ra)"
+    else
+        bad "$flag" "nội dung hiển thị hoặc tệp đầu ra khác mong đợi"
+    fi
+}
+
 compile_with_errors() {
-    local f=$1 kind=$2 expected=$3 out="$tmp/rejected"
-    "$BIN" --compile "$out" "$f" >"$tmp/stdout" 2>"$tmp/stderr"
-    local code=$?
-    if [ "$code" -ne 1 ] || [ -e "$out" ]; then
-        bad "$f" "cần mã thoát 1 và không sinh file"
-    elif ! grep -q ": $kind error:" "$tmp/stderr"; then
-        bad "$f" "thiếu lỗi $kind"
+    local f=$1 category=$2 expected=$3 code
+    local source="${1##*/}" base
+    base="$tmp/${source%.upl}"
+    cp "$f" "$tmp/$source" || exit 2
+    "$BIN" "$tmp/$source" >"$tmp/stdout" 2>"$tmp/stderr"
+    code=$?
+    if [ "$code" -ne 1 ] || [ -e "$base.tac" ] || [ -e "$base.j" ] || [ -e "$base.class" ]; then
+        bad "$f" "cần mã thoát 1 và chỉ sinh log"
+    elif ! check_log "$base.log" "$source" failed "$category"; then
+        bad "$f" "log JSON khác mong đợi"
     elif [ -n "$expected" ]; then
-        local count
-        count=$(wc -l < "$expected")
         cut -d: -f2- "$tmp/stderr" >"$tmp/diagnostics"
-        if ! diff -u "$expected" "$tmp/diagnostics" ||
-           [ "$(cat "$tmp/stdout")" != "Found $count error(s)." ]; then
-            bad "$f" "chẩn đoán khác mong đợi"
-        else
-            ok "$f ($count lỗi ngữ nghĩa)"
-        fi
-    elif grep -q ': semantic error:' "$tmp/stderr"; then
-        bad "$f" "đã chạy kiểm tra ngữ nghĩa dù có lỗi lexer/parser"
+        if diff -u "$expected" "$tmp/diagnostics"; then ok "$f"
+        else bad "$f" "chẩn đoán khác mong đợi"; fi
     else
-        ok "$f (dừng trước pha ngữ nghĩa)"
+        ok "$f (dừng trước kiểm tra ngữ nghĩa)"
     fi
 }
 
-echo "== Lexer =="
-run_dir lexical_ok 0 --tokens
-check_errors lexical_errors --tokens
+check_missing_source() {
+    "$BIN" "$tmp/missing_output.upl" >"$tmp/stdout" 2>"$tmp/stderr"
+    if [ "$?" -eq 2 ] && check_log "$tmp/missing_output.log" missing_output.upl failed OTH; then
+        ok "log khi không đọc được nguồn"
+    else
+        bad "log khi không đọc được nguồn" "cần mã thoát 2 và lỗi OTH"
+    fi
+}
 
-echo "== Parser =="
-run_dir valid 0
-check_errors syntax_errors
+check_missing_jasmin() {
+    local base="$tmp/missing_jasmin"
+    cp tests/phase2/jvm/test05_log_jvm.upl "$base.upl" || exit 2
+    PATH="$tmp/no-tools" "$BIN" "$base.upl" >"$tmp/stdout" 2>"$tmp/stderr"
+    if [ "$?" -eq 2 ] && [ -s "$base.tac" ] && [ -s "$base.j" ] &&
+       [ ! -e "$base.class" ] && check_log "$base.log" missing_jasmin.upl failed JVM; then
+        ok "log khi thiếu Jasmin"
+    else
+        bad "log khi thiếu Jasmin" "cần lỗi JVM và giữ TAC, Jasmin"
+    fi
+}
 
-echo "== BTL02 =="
+echo "== Phase 1 / Lexer =="
+check_valid tests/phase1/lexer/valid --tokens
+check_errors tests/phase1/lexer/errors --tokens
+
+echo "== Phase 1 / Parser =="
+check_valid tests/phase1/parser/valid --parse
+check_errors tests/phase1/parser/errors --parse
+
 tmp=$(mktemp -d) || exit 2
 trap 'rm -rf -- "$tmp"' EXIT
-if ! command -v java >/dev/null || ! command -v jasmin >/dev/null; then
-    bad "BTL02" "cần java và jasmin trong PATH"
-else
-    for f in tests/phase2/valid/*.upl; do
-        compile_and_run "$f" "${f%.upl}.out"
+echo "== Phase 2 / Semantic =="
+if command -v jasmin >/dev/null; then
+    for f in tests/phase2/semantic/valid/*_semantic.upl; do
+        check_semantic_valid "$f"
     done
-    compile_and_run tests/valid/02_empty.upl tests/phase2/empty.out
 fi
-
-for f in tests/phase2/semantic_errors/*.upl; do
-    compile_with_errors "$f" semantic "${f%.upl}.err"
+for f in tests/phase2/semantic/errors/*_semantic.upl; do
+    compile_with_errors "$f" SEM "${f%.upl}.err"
 done
-compile_with_errors tests/lexical_errors/01_invalid_characters.upl lexical
-compile_with_errors tests/syntax_errors/01_missing_then.upl syntax
 
-echo "----"
+echo "== Phase 2 / JVM và log =="
+if ! command -v java >/dev/null || ! command -v jasmin >/dev/null; then
+    bad "JVM" "cần java và jasmin trong PATH"
+else
+    for f in tests/phase2/jvm/*_jvm.upl; do
+        compile_and_run "$f"
+    done
+    check_display --tac
+    check_display --bytecode
+    check_display -bytecode
+fi
+compile_with_errors tests/phase1/lexer/errors/05_invalid_character_lexer.upl LEX
+compile_with_errors tests/phase1/parser/errors/01_missing_then_parser.upl SYN
+check_missing_source
+check_missing_jasmin
+
 echo "Passed: $pass, Failed: $fail"
 [ "$fail" -eq 0 ]

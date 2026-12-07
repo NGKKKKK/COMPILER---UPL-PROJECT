@@ -19,12 +19,8 @@ Node *ast_root = NULL;   /* gốc AST, main.c đọc sau khi yyparse xong */
 %}
 
 %locations
-<<<<<<< HEAD
 %define parse.error custom
 %define parse.lac full
-=======
-%define parse.error verbose 
->>>>>>> 5cf0b54 (update phase 2 - semantic)
 %expect 0
 
 
@@ -216,7 +212,7 @@ static int yyreport_syntax_error(const yypcontext_t *ctx)
     const YYLTYPE *loc = yypcontext_location(ctx);
 
     error_report(
-        "syntax error",
+        ERROR_SYN,
         loc->first_line,
         loc->first_column,
         msg
@@ -229,10 +225,5 @@ static int yyreport_syntax_error(const yypcontext_t *ctx)
    các id sai dạng (1abc, a1b, ab1cc): lexer đã tách chúng thành các token
    liền nhau (T_NUM T_ID / T_ID T_ID) nên chúng sẽ lọt vào đây. */
 void yyerror(const char *msg) {
-    /* msg của Bison có dạng "syntax error, unexpected X, expecting Y" */
-    const char *p;
-    if (strncmp(msg, "syntax error, ", 14) == 0) p = msg + 14;
-    else if (strcmp(msg, "syntax error") == 0)   p = "unexpected token";
-    else                                         p = msg;
-    error_report("syntax error", yylloc.first_line, yylloc.first_column, p);
+    error_report(ERROR_AST, yylloc.first_line, yylloc.first_column, msg);
 }

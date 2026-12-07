@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include "tac.h"
+#include "error.h"
 
 static const TacOperand none = {TAC_NONE, 0, 0};
 
@@ -17,12 +18,14 @@ static TacOperand new_label(TacProgram *program) {
 
 static void emit(TacProgram *program, TacOp op, TacOperand arg1,
                  TacOperand arg2, TacOperand result) {
+    if (program->failed) return;
     if (program->count == program->capacity) {
         int capacity = program->capacity ? program->capacity * 2 : 32;
         Quad *quads = realloc(program->quads, (size_t)capacity * sizeof *quads);
         if (!quads) {
-            fprintf(stderr, "out of memory\n");
-            exit(2);
+            error_report(ERROR_TAC, 0, 0, "Out of memory while generating TAC");
+            program->failed = 1;
+            return;
         }
         program->quads = quads;
         program->capacity = capacity;
@@ -126,9 +129,10 @@ static void gen_stmt(TacProgram *program, const SymbolTable *symbols, const Node
     }
 }
 
-void tac_generate(TacProgram *program, const Node *root, const SymbolTable *symbols) {
+int tac_generate(TacProgram *program, const Node *root, const SymbolTable *symbols) {
     program->variable_count = symbols->count;
     gen_stmt(program, symbols, root);
+    return program->failed ? -1 : 0;
 }
 
 static const char *type_name(VarType type) {
@@ -143,8 +147,8 @@ static void write_operand(FILE *out, TacOperand operand) {
             else
                 fprintf(out, "%d", operand.value);
             break;
-        case TAC_VARIABLE:  fprintf(out, "v%d", operand.value); break;
-        case TAC_TEMPORARY: fprintf(out, "t%d", operand.value); break;
+        case TAC_VARIABLE:  fprintf(out, "v%d", operand.value + 1); break;
+        case TAC_TEMPORARY: fprintf(out, "t%d", operand.value + 1); break;
         case TAC_LABEL_REF: fprintf(out, "L%d", operand.value); break;
         case TAC_NONE:      break;
     }
@@ -153,7 +157,7 @@ static void write_operand(FILE *out, TacOperand operand) {
 void tac_write(FILE *out, const TacProgram *program, const SymbolTable *symbols) {
     for (int i = 0; i < symbols->count; i++) {
         const Symbol *symbol = &symbols->entries[i];
-        fprintf(out, "# v%d: %s %s, scope %d, declared at %d:%d\n", i,
+        fprintf(out, "# v%d: %s %s, scope %d, declared at %d:%d\n", i + 1,
                 type_name(symbol->type), symbol->name, symbol->scope_id,
                 symbol->declaration.line, symbol->declaration.col);
     }

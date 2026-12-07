@@ -28,9 +28,10 @@ typedef struct {
     Quad *quads;
     int count, capacity;
     int variable_count, temporary_count, label_count;
+    int failed;
 } TacProgram;
 
-void tac_generate(TacProgram *program, const Node *root, const SymbolTable *symbols);
+int tac_generate(TacProgram *program, const Node *root, const SymbolTable *symbols);
 void tac_write(FILE *out, const TacProgram *program, const SymbolTable *symbols);
 void tac_free(TacProgram *program);
 

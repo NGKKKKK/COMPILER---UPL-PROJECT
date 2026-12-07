@@ -1,3 +1,4 @@
+// EXPECT: 3
 begin
   int 1abc;        // T_NUM T_ID
   int a1b = 5;     // T_ID T_ID

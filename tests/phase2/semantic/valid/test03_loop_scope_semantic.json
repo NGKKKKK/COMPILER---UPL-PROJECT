@@ -1,0 +1,25 @@
+{
+  "source": "test03_loop_scope_semantic.upl",
+  "status": "success",
+  "errors": [],
+  "symbols": [
+    {"id": "v1", "name": "index", "type": "int", "scope": "S1", "line": 2},
+    {"id": "v2", "name": "index", "type": "int", "scope": "S2", "line": 3},
+    {"id": "v3", "name": "index", "type": "bool", "scope": "S0", "line": 6}
+  ],
+  "tac": [
+    ["ASSIGN", 0, null, "v1"],
+    ["LABEL", null, null, "L0"],
+    ["GT", 1, "v1", "t1"],
+    ["IF_FALSE", "t1", null, "L1"],
+    ["ADD", "v1", 2, "t2"],
+    ["ASSIGN", "t2", null, "v2"],
+    ["PRINT", "v2", null, null],
+    ["ADD", "v1", 1, "t3"],
+    ["ASSIGN", "t3", null, "v1"],
+    ["GOTO", null, null, "L0"],
+    ["LABEL", null, null, "L1"],
+    ["ASSIGN", false, null, "v3"],
+    ["PRINT", "v3", null, null]
+  ]
+}

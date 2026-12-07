@@ -4,7 +4,7 @@ DEPFLAGS = -MMD -MP
 BUILD  = build
 TARGET = $(BUILD)/upl
 
-SRCS = src/main.c src/common/error.c src/common/token_name.c \
+SRCS = src/main.c src/compile.c src/compile_log.c src/common/error.c src/common/token_name.c \
        src/ast/ast.c src/ast/ast_print.c src/semantic.c src/tac.c src/jvm.c
 OBJS = $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS)) \
        $(BUILD)/parser.tab.o $(BUILD)/lex.yy.o
@@ -40,14 +40,4 @@ clean:
 test: all
 	@bash tests/run_tests.sh
 
-# Chạy các ví dụ: <tên>.tokens.txt (kết quả lexer), <tên>.txt (kết quả parser + AST)
-examples: all
-	@mkdir -p examples/output
-	@for f in examples/*.upl; do \
-	    n=$$(basename $$f .upl); \
-	    $(TARGET) --tokens $$f > examples/output/$$n.tokens.txt 2>&1; \
-	    $(TARGET) $$f > examples/output/$$n.txt 2>&1; \
-	    echo "ran $$f"; \
-	done
-
-.PHONY: all clean test examples
+.PHONY: all clean test

@@ -66,7 +66,7 @@ LETTER  [A-Za-z]
     errno = 0;
     long v = strtol(yytext, NULL, 10);
     if (errno != 0 || v > INT_MAX) {
-        error_report("lexical error", yylloc.first_line, yylloc.first_column,
+        error_report(ERROR_LEX, yylloc.first_line, yylloc.first_column,
                      "integer literal too large");
         v = 0;
     }
@@ -90,7 +90,7 @@ LETTER  [A-Za-z]
 <COMMENT>"*"       { /* dấu * không kèm / */ }
 <COMMENT>\n        { yycolumn = 1; }
 <COMMENT><<EOF>>   {
-    error_report("lexical error", comment_line, comment_col,
+    error_report(ERROR_LEX, comment_line, comment_col,
                  "unterminated comment");
     BEGIN(INITIAL);
     yyterminate();
@@ -102,7 +102,7 @@ LETTER  [A-Za-z]
 .   {
     char msg[64];
     snprintf(msg, sizeof msg, "unexpected character '%s'", yytext);
-    error_report("lexical error", yylloc.first_line, yylloc.first_column, msg);
+    error_report(ERROR_LEX, yylloc.first_line, yylloc.first_column, msg);
 }
 
 %%

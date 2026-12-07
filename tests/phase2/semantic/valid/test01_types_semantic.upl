@@ -1,0 +1,7 @@
+begin
+  int count;
+  bool ready;
+  count = 2 + 3 * 4;
+  ready = (count >= 14) == true;
+  print(ready);
+end

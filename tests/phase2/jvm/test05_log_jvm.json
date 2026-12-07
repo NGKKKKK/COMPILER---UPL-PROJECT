@@ -1,0 +1,15 @@
+{
+  "source": "test05_log_jvm.upl",
+  "status": "success",
+  "errors": [],
+  "symbols": [
+    {"id": "v1", "name": "x", "type": "int", "scope": "S0", "line": 2},
+    {"id": "v2", "name": "y", "type": "int", "scope": "S0", "line": 3}
+  ],
+  "tac": [
+    ["ASSIGN", 2, null, "v1"],
+    ["ASSIGN", 3, null, "v2"],
+    ["ADD", "v1", "v2", "t1"],
+    ["PRINT", "t1", null, null]
+  ]
+}

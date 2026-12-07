@@ -15,7 +15,7 @@ Nhóm thực hiện:
 
 1. [Tính năng](#1-tính-năng)
 2. [Yêu cầu cài đặt](#2-yêu-cầu-cài-đặt)
-3. [Build và chạy](#3-build-và-chạy)
+3. [Biên dịch và chạy chương trình UPL](#3-biên-dịch-và-chạy-chương-trình-upl)
 4. [Ngôn ngữ UPL](#4-ngôn-ngữ-upl)
 5. [Kiến trúc](#5-kiến-trúc)
 6. [Phân chia nhiệm vụ lexer và parser](#6-phân-chia-nhiệm-vụ-lexer-và-parser)
@@ -51,70 +51,76 @@ Nhóm thực hiện:
 ## 2. Yêu cầu cài đặt
 
 `gcc`, GNU Make 4.3 trở lên, `flex`, `bison`. Cần `java` và `jasmin`
-trong `PATH` để biên dịch lớp JVM và chạy bộ kiểm thử đầy đủ.
+trong `PATH` để biên dịch và chạy lớp JVM. Bộ kiểm thử dùng thêm `python3` để đọc log JSON.
 
 Ubuntu / WSL:
 
 ```bash
 sudo apt update
-sudo apt install gcc make flex bison default-jre-headless jasmin-sable
+sudo apt install gcc make flex bison default-jre-headless jasmin-sable python3
 ```
 
-## 3. Build và chạy
+## 3. Biên dịch và chạy chương trình UPL
+
+Compiler của dự án viết bằng **C**. Sau khi chạy `make`, tệp thực thi
+`./build/upl` nhận một tệp nguồn theo cú pháp `<compiler> <input_file>`.
+Dự án dùng dạng `./build/upl test01.upl` dành cho C/C++ trong đề bài.
+Dạng `java -jar upl.jar test01.upl` dành cho compiler viết bằng Java.
+
+### Biên dịch tệp nguồn
+
+Ví dụ sau chạy từ thư mục gốc của dự án. Sao chép ca semantic vào
+`build/` để các tệp đầu ra nằm cùng bản sao.
 
 ```bash
-make                              # build -> build/upl
-make test                         # chạy bộ kiểm thử tự động
-make examples                     # chạy các ví dụ, ghi kết quả (lexer+parser) vào examples/output/.txt
-make clean                        # xóa thư mục build
+make
+cp tests/phase2/semantic/valid/test01_types_semantic.upl build/
+./build/upl build/test01_types_semantic.upl
 ```
 
-Chạy chương trình:
+Khi biên dịch thành công, compiler tạo bốn tệp cạnh nguồn trong `build/`.
+Chúng có cùng tên gốc `test01_types_semantic` và mang đuôi `.tac`, `.j`,
+`.class` và `.log`.
+
+### Chạy chương trình đã biên dịch
 
 ```bash
-build/upl [--tokens] [--quiet] <file.upl>
-build/upl --compile <thư-mục-đầu-ra> <file.upl>
+java -cp build test01_types_semantic
 ```
 
-| Cách chạy                     | Tác dụng                                                         |
-| ----------------------------- | ---------------------------------------------------------------- |
-| `build/upl file.upl`          | Chạy lexer + parser; nếu không có lỗi thì in AST                 |
-| `build/upl --quiet file.upl`  | Như trên nhưng **không in AST**, chỉ in `OK: no errors.`         |
-| `build/upl --tokens file.upl` | **Chỉ chạy lexer**, in từng token (dùng để kiểm tra riêng lexer) |
+Lệnh này chạy lớp JVM vừa sinh và in `true`. Đối số sau `-cp` là thư mục
+chứa tệp `.class`. Đối số cuối là tên lớp, tức tên gốc của tệp nguồn.
+Ví dụ, nếu `test01.class` nằm trong thư mục hiện tại, chạy
+`java -cp . test01`. Tên lớp cần khớp `[A-Za-z_$][A-Za-z0-9_$]*` và được
+Jasmin chấp nhận.
 
-Chế độ `--compile` sinh TAC và lớp JVM. Xem mục [11](#11-biên-dịch-và-chạy-trên-jvm).
-
-Chế độ `--tokens` in mỗi token trên một dòng gồm vị trí `dòng:cột`, tên token và
-lexeme (đoạn chữ gốc). Cuối cùng in `Lexing OK.` hoặc `Found N error(s).`.
-
-`make examples` tạo hai file cho mỗi ví dụ trong `examples/output/`:
-`<tên>.tokens.txt` (kết quả lexer) và `<tên>.txt` (kết quả parser + AST).
-
-**Mã thoát:**
-
-| Mã  | Ý nghĩa                                                |
-| --- | ------------------------------------------------------ |
-| `0` | Không có lỗi                                           |
-| `1` | Có lỗi từ vựng, cú pháp hoặc ngữ nghĩa                |
-| `2` | Sai cách dùng, lỗi truy cập file hoặc lỗi sinh mã JVM |
-
-**Xem mã thoát:** mã thoát không tự hiện ra màn hình. Trong bash (Ubuntu/WSL), gõ
-`echo $?` **ngay sau** lệnh chạy để xem mã của lệnh vừa chạy:
+### Xem đầu ra và các tùy chọn
 
 ```bash
-build/upl tests/valid/01_de_bai.upl
-echo $?        # in 0: chương trình đúng
-
-build/upl examples/04_identifier_errors.upl
-echo $?        # in 1: có lỗi
-
-build/upl
-echo $?        # in 2: thiếu tên file
+cat build/test01_types_semantic.tac
+cat build/test01_types_semantic.log
 ```
 
-Lưu ý: `echo $?` chỉ cho mã của lệnh liền trước, nên chạy thêm bất kỳ lệnh nào xen
-giữa thì mã bị ghi đè. Các script kiểm thử (`tests/run_tests.sh`) cũng dựa vào mã
-thoát này để phân biệt chương trình đúng và chương trình có lỗi.
+Dùng `make test` để chạy bộ kiểm thử và `make clean` để xóa thư mục `build/`.
+
+| Cách chạy | Tác dụng |
+| --- | --- |
+| `build/upl file.upl` | Biên dịch đầy đủ và ghi đầu ra cạnh nguồn |
+| `build/upl --tac file.upl` | Biên dịch đầy đủ rồi in nội dung tệp `.tac` |
+| `build/upl --bytecode file.upl` hoặc `build/upl -bytecode file.upl` | Biên dịch đầy đủ rồi hiển thị bytecode trong tệp `.class` |
+| `build/upl --quiet file.upl` | Biên dịch đầy đủ và tắt thông báo thành công |
+| `build/upl --parse file.upl` | Kiểm tra từ vựng, cú pháp và in AST |
+| `build/upl --parse --quiet file.upl` | Kiểm tra từ vựng, cú pháp và in trạng thái |
+| `build/upl --tokens file.upl` | In dòng, cột, tên và lexeme của từng token |
+| `build/upl --compile <thư-mục-mới> file.upl` | Chế độ cũ, sinh `UplProgram.{tac,j,class}` trong thư mục chỉ định và ghi log cạnh nguồn |
+
+Hai cờ hiển thị vẫn tạo đủ bốn tệp đầu ra theo tên nguồn. Chế độ bytecode dùng
+`javap -c` nếu công cụ của JDK có trong `PATH`. Khi chỉ cài JRE, compiler in các byte
+của tệp `.class` ở dạng hex.
+
+Mã thoát `0` là thành công, `1` là lỗi từ vựng, cú pháp hoặc ngữ nghĩa, và
+`2` là lỗi sử dụng, truy cập tệp hay sinh mã. Chạy `echo $?` ngay sau lệnh
+để xem mã thoát.
 
 ## 4. Ngôn ngữ UPL
 
@@ -216,21 +222,21 @@ Lexer báo lỗi rồi đọc tiếp.
 
 Nhờ vậy một lần chạy báo được nhiều lỗi. Nếu có lỗi thì **không in AST**.
 
-Ví dụ: chạy `build/upl examples/04_identifier_errors.upl` (các định danh `1abc`,
+Ví dụ: chạy `build/upl --parse tests/phase1/parser/errors/14_identifier_errors_parser.upl` (các định danh `1abc`,
 `a1b`, `ab1cc` đều sai dạng) cho kết quả thực tế:
 
 ```
-examples/04_identifier_errors.upl:2:7: syntax error: unexpected T_NUM, expecting T_ID
-examples/04_identifier_errors.upl:3:9: syntax error: unexpected T_ID, expecting ';'
-examples/04_identifier_errors.upl:5:11: syntax error: unexpected T_ID, expecting ';'
+tests/phase1/parser/errors/14_identifier_errors_parser.upl:3:7: syntax error: unexpected T_NUM, expecting T_ID
+tests/phase1/parser/errors/14_identifier_errors_parser.upl:4:9: syntax error: unexpected T_ID, expecting ';' or '='
+tests/phase1/parser/errors/14_identifier_errors_parser.upl:6:11: syntax error: unexpected T_ID, expecting '>=' or '==' or ';' or '>' or '+' or '*'
 Found 3 error(s).
 ```
 
-Cách đọc `file:dòng:cột`: ví dụ `2:7` là dòng 2, cột 7 (đếm từ 1) của token mà parser
-gặp lúc phát hiện lỗi. Ở dòng 2, `1abc` bị lexer tách thành `T_NUM(1) T_ID(abc)`; parser
+Cách đọc `file:dòng:cột`: ví dụ `3:7` là dòng 3, cột 7 (đếm từ 1) của token mà parser
+gặp lúc phát hiện lỗi. Ở dòng 3, `1abc` bị lexer tách thành `T_NUM(1) T_ID(abc)`; parser
 đang chờ tên biến sau `int` nhưng gặp số `1` nên báo lỗi tại cột 7.
 
-**Lỗi ngữ nghĩa** (chế độ `--compile`, `semantic error`) được báo kèm dòng,
+**Lỗi ngữ nghĩa** (khi biên dịch, `semantic error`) được báo kèm dòng,
 cột và nguyên nhân. Trình biên dịch tiếp tục kiểm tra các câu lệnh còn lại và
 chỉ sinh TAC và lớp JVM khi mã nguồn qua cả ba pha kiểm tra.
 
@@ -244,7 +250,7 @@ begin
 end
 ```
 
-`build/upl file.upl` in cây:
+`build/upl --parse file.upl` in cây:
 
 ```
 Program @1:1
@@ -267,28 +273,24 @@ Program @1:1
 make test
 ```
 
-`tests/run_tests.sh` chia test theo module được kiểm tra:
+| Thư mục | Hậu tố tệp test | Kiểm tra |
+| --- | --- | --- |
+| `tests/phase1/lexer/valid/` | `_lexer.upl` | Lexer và dãy token trong `.tokens` nếu có |
+| `tests/phase1/lexer/errors/` | `_lexer.upl` | Mã thoát và số lỗi trong `// EXPECT: N` |
+| `tests/phase1/parser/valid/` | `_parser.upl` | Kết quả phân tích cú pháp |
+| `tests/phase1/parser/errors/` | `_parser.upl` | Mã thoát và số lỗi trong `// EXPECT: N` |
+| `tests/phase2/semantic/valid/` | `_semantic.upl` | Biên dịch thành công, bảng ký hiệu và liên kết biến trong TAC khớp tệp `.json` |
+| `tests/phase2/semantic/errors/` | `_semantic.upl` | Chẩn đoán `.err`, bảng ký hiệu còn giữ được và log lỗi |
+| `tests/phase2/jvm/` | `_jvm.upl` | Tên lớp, xác minh bytecode, kết quả `.out` và log JSON |
 
-| Thư mục                 | Module | Cách chạy  | Mong đợi                                                                |
-| ----------------------- | ------ | ---------- | ----------------------------------------------------------------------- |
-| `tests/lexical_ok/`     | Lexer  | `--tokens` | Không có lỗi từ vựng. File `.tokens` (nếu có) là dãy tên token mong đợi |
-| `tests/lexical_errors/` | Lexer  | `--tokens` | Số lỗi bằng `// EXPECT: N`                                              |
-| `tests/valid/`          | Parser | mặc định  | Mã thoát `0`                                                            |
-| `tests/syntax_errors/`  | Parser | mặc định  | Số lỗi bằng `// EXPECT: N` |
-| `tests/phase2/valid/` | JVM | `--compile` rồi `java -Xverify:all` | So sánh đầu ra với file `.out` |
-| `tests/phase2/semantic_errors/` | Ngữ nghĩa | `--compile` | Mã thoát 1, chẩn đoán khớp file `.err` và không sinh file |
-
-Dòng `// EXPECT: N` nằm ở đầu file test, `N` là số lỗi chương trình phải báo.
-Kết quả cuối cùng in `Passed: ..., Failed: ...`.
-
-Thư mục `examples/` chứa các chương trình UPL minh họa (đúng, lỗi từ vựng, lỗi
-định danh); chạy `make examples` để sinh kết quả.
+Các ca biên dịch chạy trên bản sao trong thư mục tạm. Tệp đối chiếu giữ cùng
+tên gốc với mã nguồn. Kết quả cuối in số ca đạt và số ca lỗi.
 
 ## 10. Cấu trúc thư mục
 
 | Đường dẫn          | Nội dung                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------- |
-| `docs/`            | Báo cáo văn phạm BTL01 (`main.tex`, `main.pdf`) và báo cáo triển khai BTL02 (`main_part_2.tex`) |
+| `docs/`            | Báo cáo văn phạm BTL01 (`main.pdf`) và báo cáo triển khai BTL02 (`main_part_2.tex`) |
 | `src/lexer/upl.l`  | Luật Flex: token, bỏ comment, lỗi từ vựng, theo dõi dòng/cột                           |
 | `src/parser/upl.y` | Luật Bison: văn phạm, dựng AST, phục hồi lỗi                                           |
 | `src/ast/`         | `ast.h` (định nghĩa node), `ast.c` (tạo/giải phóng), `ast_print.c` (in cây)            |
@@ -296,32 +298,46 @@ Thư mục `examples/` chứa các chương trình UPL minh họa (đúng, lỗi
 | `src/main.c`       | Xử lý dòng lệnh và điều phối các pha                                                  |
 | `src/semantic.c`   | Bảng ký hiệu và kiểm tra ngữ nghĩa                                                     |
 | `src/tac.c`        | Sinh và xuất TAC                                                                      |
+| `src/compile.c`, `src/compile_log.c` | Xuất tệp theo tên nguồn và ghi log JSON |
 | `src/jvm.c`        | Dịch TAC sang Jasmin và gọi trình lắp ráp lớp JVM                                      |
-| `tests/`           | `lexical_ok/`, `lexical_errors/`, `valid/`, `syntax_errors/`, `phase2/`, `run_tests.sh`           |
-| `examples/`        | Chương trình UPL minh họa và `output/` (kết quả chạy), `phase2/` (TAC, Jasmin, lớp JVM mẫu)                                  |
+| `tests/`           | `phase1/`, `phase2/`, `run_tests.sh`           |
 | `build/`           | File sinh ra khi build (không đưa vào git)                                             |
 
 ## 11. Biên dịch và chạy trên JVM
 
-Chạy từ thư mục dự án. Trình biên dịch tự tạo thư mục đầu ra, nên đường dẫn
-`build/btl02-demo` phải chưa tồn tại và thư mục cha phải có sẵn.
+Chạy một ca JVM từ bộ kiểm thử:
 
 ```bash
 make
-build/upl --compile build/btl02-demo tests/phase2/valid/01_control_flow.upl
-java -Xverify:all -cp build/btl02-demo UplProgram
+cp tests/phase2/jvm/test01_control_flow_jvm.upl build/
+build/upl build/test01_control_flow_jvm.upl
+java -Xverify:all -cp build test01_control_flow_jvm
 ```
 
-Kết quả chương trình:
+Chương trình in hai dòng `26` và `true`.
 
-```text
-26
-true
-```
+### Log JSON
 
-Thư mục đầu ra chứa `UplProgram.tac`, `UplProgram.j` và `UplProgram.class`.
-Bộ file mẫu được lưu trong `examples/phase2/` và chạy bằng
-`java -Xverify:all -cp examples/phase2 UplProgram`.
+Mỗi lần biên dịch ghi tệp `.log` UTF-8 khi có thể. Log có năm trường
+`source` (tên tệp nguồn), `status` (`success` hoặc `failed`),
+`errors`, `symbols` và `tac`. Mỗi lỗi có `code`, `line` và `message`.
+`line` đếm từ 1 và nhận `null` khi lỗi không có vị trí nguồn.
+
+| Mã | Pha |
+| --- | --- |
+| `LEX` | Phân tích từ vựng |
+| `SYN` | Phân tích cú pháp |
+| `AST` | Dựng cây cú pháp |
+| `SEM` | Kiểm tra ngữ nghĩa |
+| `TAC` | Sinh mã trung gian |
+| `JVM` | Sinh Jasmin và bytecode JVM |
+| `OTH` | Lỗi khác, ví dụ không mở được tệp nguồn |
+
+Mỗi bộ bốn TAC có dạng `[op, arg1, arg2, result]`. Pha chưa sinh được kết
+quả dùng `null`, còn kết quả hợp lệ nhưng rỗng dùng `[]`. Lỗi ngữ nghĩa
+vẫn giữ bảng ký hiệu thu được. Khi Jasmin lắp ráp thất bại, tệp TAC và mã
+Jasmin đã sinh thành công vẫn được ghi ra. Mỗi tệp đầu ra đã sinh sẽ thay thế
+tệp cùng tên từ lần biên dịch trước.
 
 Báo cáo dùng cùng bộ phông với báo cáo BTL01. Biên dịch bằng XeLaTeX với các
 phông TeX Gyre Pagella, TeX Gyre Heros và Latin Modern Mono:

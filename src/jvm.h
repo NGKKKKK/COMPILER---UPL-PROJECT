@@ -3,7 +3,8 @@
 
 #include "tac.h"
 
-/* Ghi TAC, Jasmin và lớp UplProgram vào một thư mục mới. */
-int jvm_compile(const TacProgram *program, const SymbolTable *symbols, const char *directory);
+int jvm_write_jasmin(FILE *out, const TacProgram *program, const char *class_name);
+int jvm_assemble(const char *directory, const char *assembly, const char *bytecode);
+int jvm_show_bytecode(const char *path);
 
 #endif

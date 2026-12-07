@@ -115,7 +115,7 @@ Trình biên dịch bổ sung pha kiểm tra ngữ nghĩa, biểu diễn mã ba 
 \bottomrule
 \end{tabularx}
 
-Chế độ \texttt{--compile} chạy toàn bộ các pha. Pha ngữ nghĩa bắt đầu khi lexer
+Lệnh \texttt{build/upl file.upl} chạy toàn bộ các pha và ghi log JSON cạnh tệp nguồn. Pha ngữ nghĩa bắt đầu khi lexer
 và parser đã xử lý thành công. Khi phát hiện lỗi ngữ nghĩa, trình biên dịch báo
 các lỗi tìm được và dừng trước khi sinh mã. Lớp đầu ra có phương thức
 \texttt{public static void main(String[] args)} để chạy trên JVM.
@@ -203,14 +203,14 @@ theo ID, kèm tên gốc, kiểu, phạm vi và vị trí khai báo.
 \clearpage
 \section{Dịch TAC sang JVM}
 
-Đoạn TAC mẫu của vòng \tm{do-while} dùng \texttt{v0} cho biến \texttt{sum}.
+Đoạn TAC mẫu của vòng \tm{do-while} dùng \texttt{v1} cho biến \texttt{sum}.
 
 \begin{lstlisting}[language={}]
 L4:
-  t6:int = v0 + 1
-  v0 = t6
-  t7:bool = 26 > v0
-  if t7 goto L4
+  t7:int = v1 + 1
+  v1 = t7
+  t8:bool = 26 > v1
+  if t8 goto L4
 \end{lstlisting}
 
 Cả \tm{int} và \tm{bool} dùng nhóm lệnh nạp và lưu số nguyên của JVM.
@@ -262,39 +262,39 @@ vòng lặp hoặc nhánh dài.
 \texttt{make test} chạy bộ kiểm thử BTL01 và BTL02. Với chương trình hợp lệ,
 bộ test lắp ráp, chạy \texttt{java -Xverify:all} và đối chiếu đầu ra với
 tệp \texttt{.out}. Với lỗi ngữ nghĩa, bộ test so dòng, cột và nội dung với tệp
-\texttt{.err}, đồng thời kiểm tra mã thoát và thư mục đầu ra.
+\texttt{.err}, đồng thời kiểm tra mã thoát và nội dung log JSON.
 
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.4cm} X X@{}}
 \toprule
 \textbf{Ca kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Kết quả thực tế} \\
 \midrule
-\texttt{01\_control\_flow} & In \texttt{26}, \texttt{true} & Khớp cả hai dòng \\
-\texttt{02\_scopes} & In giá trị của biến theo phạm vi và giá trị mặc định
+\texttt{test01\_control\_flow\_jvm} & In \texttt{26}, \texttt{true} & Khớp cả hai dòng \\
+\texttt{test02\_scopes\_jvm} & In giá trị của biến theo phạm vi và giá trị mặc định
   & Khớp 9 dòng trong \texttt{.out} \\
-\texttt{03\_expressions} & Đúng độ ưu tiên, so sánh, giá trị biên và số lượt lặp
+\texttt{test03\_expressions\_jvm} & Đúng độ ưu tiên, so sánh, giá trị biên và số lượt lặp
   & Khớp 11 dòng trong \texttt{.out} \\
-\texttt{02\_empty} & JVM chạy thành công, đầu ra rỗng & Mã thoát 0, đầu ra rỗng \\
-\texttt{01\_scopes} (lỗi) & 8 lỗi liên kết tên và phạm vi
+\texttt{test04\_empty\_jvm} & JVM chạy thành công, đầu ra rỗng & Mã thoát 0, đầu ra rỗng \\
+\texttt{01\_scopes\_semantic} & 8 lỗi liên kết tên và phạm vi
   & Khớp 8 chẩn đoán, không sinh mã \\
-\texttt{02\_types} (lỗi) & 14 lỗi kiểu và định danh
+\texttt{02\_types\_semantic} & 14 lỗi kiểu và định danh
   & Khớp 14 chẩn đoán, không sinh mã \\
 Lỗi lexer và parser khi biên dịch & Mã thoát 1, dừng trước pha ngữ nghĩa
   & Cả hai ca đều đạt \\
 \bottomrule
 \end{tabularx}
 
-Bộ kiểm thử đạt 33/33 với Jasmin 2.5.0 và OpenJDK 21. Các ca kiểm tra thêm
+Bộ kiểm thử đạt 40/40 với Jasmin 2.5.0 và OpenJDK 21. Các ca kiểm tra thêm
 xác nhận lớp dùng hơn 255 slot và có bước nhảy xa chạy được trên JVM.
 Trình biên dịch từ chối phương thức \texttt{main} vượt giới hạn 65535 byte.
 
-Các tệp \texttt{UplProgram.tac}, \texttt{UplProgram.j} và
-\texttt{UplProgram.class} trong \texttt{examples/phase2/} được sinh từ
-\texttt{01\_control\_flow.upl}.
+Tên các tệp TAC, Jasmin, bytecode và log lấy từ tên tệp nguồn.
+Chạy ví dụ từ bộ kiểm thử như sau.
 
 \begin{lstlisting}[language={}]
 make
-build/upl --compile build/btl02-demo tests/phase2/valid/01_control_flow.upl
-java -Xverify:all -cp build/btl02-demo UplProgram
+cp tests/phase2/jvm/test01_control_flow_jvm.upl build/
+build/upl build/test01_control_flow_jvm.upl
+java -Xverify:all -cp build test01_control_flow_jvm
 \end{lstlisting}
 
 Kết quả thực tế của lớp mẫu gồm hai dòng.
